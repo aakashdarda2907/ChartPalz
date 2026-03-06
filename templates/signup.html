@@ -1,0 +1,88 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Sign Up - ChartPalz{% endblock %}
+
+{% block extra_head %}
+<style>
+    /* Pulling in the exact same styles as login for consistency */
+    .auth-page-wrapper { display: flex; justify-content: center; align-items: center; min-height: 75vh; position: relative; }
+    .blob { position: absolute; border-radius: 50%; filter: blur(100px); opacity: 0.3; z-index: -1; pointer-events: none; }
+    .blob-1 { top: -10%; right: 15%; width: 350px; height: 350px; background: var(--primary-teal-light); }
+    .blob-2 { bottom: -10%; left: 15%; width: 400px; height: 400px; background: #dbeafe; }
+
+    .auth-card {
+        background: var(--white); width: 100%; max-width: 500px; padding: 3rem 2.5rem;
+        border-radius: var(--radius-lg); border: 1px solid var(--border-light);
+        box-shadow: var(--shadow-glow); text-align: center; position: relative; z-index: 1; transition: var(--transition);
+    }
+    .auth-card:hover { transform: translateY(-5px); border-color: var(--primary-teal-light); }
+    .auth-header { margin-bottom: 2rem; }
+    .auth-header h2 { font-size: 2.2rem; margin-bottom: 0.5rem; background: var(--hero-gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent; font-family: 'Plus Jakarta Sans', sans-serif; }
+    .auth-header p { color: var(--text-muted); font-size: 0.95rem; }
+
+    .form-group { text-align: left; margin-bottom: 1.25rem; }
+    .form-group label { display: block; font-size: 0.85rem; font-weight: 700; color: var(--dark-blue); margin-bottom: 0.5rem; font-family: 'Plus Jakarta Sans', sans-serif; }
+    .form-control { width: 100%; padding: 0.85rem 1rem; border: 2px solid var(--border-light); border-radius: 10px; font-family: 'Inter', sans-serif; font-size: 0.95rem; transition: var(--transition); outline: none; background: var(--surface-light); color: var(--dark-blue); }
+    .form-control:focus { border-color: var(--primary-teal); background: var(--white); box-shadow: 0 0 0 4px rgba(6, 182, 212, 0.15); }
+    
+    .auth-footer { margin-top: 1.5rem; font-size: 0.9rem; color: var(--text-muted); }
+    .auth-footer a { font-weight: 600; color: var(--primary-teal-dark); transition: var(--transition); }
+    .auth-footer a:hover { color: var(--primary-teal); text-decoration: underline; }
+
+    /* Specific to Signup */
+    .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+    @media(max-width: 500px) { .form-row { grid-template-columns: 1fr; gap: 0; } }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="auth-page-wrapper">
+    <div class="blob blob-1"></div>
+    <div class="blob blob-2"></div>
+
+    <div class="auth-card">
+        <div class="auth-header">
+            <h2>Create Account</h2>
+            <p>Start turning your text into beautiful logic.</p>
+        </div>
+        
+        <form method="POST" action="{% url 'signup' %}">
+            {% csrf_token %}
+            
+            <div class="form-group">
+                <label for="username">Username</label>
+                <input type="text" id="username" name="username" class="form-control" required placeholder="Choose a username">
+            </div>
+
+            <div class="form-group">
+                <label for="email">Email Address</label>
+                <input type="email" id="email" name="email" class="form-control" required placeholder="name@example.com">
+            </div>
+            
+            <div class="form-group">
+                <label for="watermark_name">Default Watermark Name <span style="color: var(--text-muted); font-weight: 500;">(Optional)</span></label>
+                <input type="text" id="watermark_name" name="watermark_name" class="form-control" placeholder="e.g. John Doe">
+            </div>
+            
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="password">Password</label>
+                    <input type="password" id="password" name="password" class="form-control" required placeholder="Create password">
+                </div>
+                
+                <div class="form-group">
+                    <label for="confirm_password">Confirm Password</label>
+                    <input type="password" id="confirm_password" name="confirm_password" class="form-control" required placeholder="Repeat password">
+                </div>
+            </div>
+            
+            <button type="submit" class="btn primary" style="width: 100%; margin-top: 1rem; padding: 0.9rem; font-size: 1rem;">Create Free Account</button>
+        </form>
+        
+        <div class="auth-footer">
+            Already have an account? <a href="{% url 'login' %}">Log in here</a>
+        </div>
+    </div>
+</div>
+{% endblock %}

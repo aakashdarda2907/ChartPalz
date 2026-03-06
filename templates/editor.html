@@ -1,0 +1,649 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}
+    {% if chart %}{{ chart.title }} - Editor{% else %}New Chart - Editor{% endif %}
+{% endblock %}
+
+{% block extra_head %}
+    <script src="https://cdn.jsdelivr.net/npm/mermaid/dist/mermaid.min.js"></script>
+    <style>
+        /* Split Screen & Scroll Layout */
+        .editor-wrapper {
+            max-width: 1600px;
+            margin: 0 auto;
+        }
+        
+        .editor-container { 
+            display: grid; 
+            grid-template-columns: 1fr 1fr; 
+            gap: 2rem; 
+            align-items: start; /* Critical for sticky to work */
+            padding-bottom: 4rem;
+        }
+
+        .panel-sticky {
+            position: sticky;
+            top: 90px; /* Offsets for the fixed navbar */
+        }
+
+        /* Base Editor Styles */
+        #stepEditor { margin-top: 1.5rem; display: flex; flex-direction: column; gap: 0.8rem; padding-right: 10px; } /* Removed max-height so page scrolls naturally */
+        
+        .step-row { display: grid; grid-template-columns: 40px 1fr 150px 140px; gap: 10px; align-items: center; background: #f1f5f9; padding: 0.8rem; border-radius: 10px; border: 1px solid var(--border-color); transition: all 0.2s; cursor: default; }
+        .step-row:hover { background: #e0e7ff; border-color: var(--primary-teal); transform: translateX(2px); }
+        .step-id { font-weight: 800; color: var(--primary-teal-dark); text-align: center; font-size: 1.1rem;}
+        .step-text { font-size: 0.85rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .step-row select, .step-row input { padding: 0.5rem; border-radius: 8px; border: 2px solid #cbd5e1; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 0.8rem; width: 100%; font-weight: 600; box-sizing: border-box; outline: none; transition: border-color 0.2s; }
+        .step-row input:focus, .step-row select:focus { border-color: var(--primary-teal); }
+        
+        /* Modal Styles */
+        .modal-overlay { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(15, 23, 42, 0.6); backdrop-filter: blur(4px); z-index: 1000; justify-content: center; align-items: center; opacity: 0; transition: opacity 0.3s ease; }
+        .modal-overlay.active { display: flex; opacity: 1; }
+        .modal-content { background: var(--white); width: 90%; max-width: 700px; max-height: 90vh; overflow-y: auto; border-radius: var(--radius-lg); padding: 2.5rem; position: relative; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25); transform: translateY(20px); transition: transform 0.3s ease; }
+        .modal-overlay.active .modal-content { transform: translateY(0); }
+        .modal-close { position: absolute; top: 1.5rem; right: 1.5rem; background: transparent; border: none; font-size: 1.5rem; cursor: pointer; color: var(--text-muted); }
+        .modal-close:hover { color: var(--primary-teal-dark); }
+        .guide-section { margin-bottom: 2rem; }
+        .guide-section h3 { color: var(--primary-teal-dark); margin-bottom: 0.5rem; font-size: 1.2rem; }
+        .guide-section p { font-size: 0.95rem; color: var(--text-muted); margin-bottom: 1rem; }
+        .keyword-badge { background: var(--light-teal); color: var(--primary-teal-dark); padding: 0.2rem 0.5rem; border-radius: 4px; font-family: monospace; font-size: 0.85rem; font-weight: 600; }
+        .prompt-box { background: var(--dark-blue); color: var(--white); padding: 1.5rem; border-radius: 8px; font-family: 'Consolas', monospace; font-size: 0.9rem; line-height: 1.5; white-space: pre-wrap; border-left: 4px solid var(--primary-teal); }
+        
+        /* Toolbar */
+        .toolbar-group { display: flex; align-items: center; gap: 0.5rem; background: var(--surface-light); padding: 0.4rem 0.8rem; border-radius: 8px; border: 1px solid var(--border-light); }
+        .toolbar-select { border: none; background: transparent; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 0.85rem; font-weight: 600; color: var(--dark-blue); outline: none; cursor: pointer; }
+        .swatches-container { display: flex; gap: 0.4rem; align-items: center; }
+        .color-swatch { width: 24px; height: 24px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; transition: transform 0.1s, border-color 0.1s; }
+        .color-swatch:hover { transform: scale(1.1); }
+        .color-swatch.active { border-color: var(--dark-blue); box-shadow: 0 0 0 2px #fff inset; }
+        
+        /* Dynamic Warnings Box */
+        #warningsBox { margin-top: 1rem; padding: 1rem; background: #fffbeb; border: 1px solid #fcd34d; border-radius: 8px; color: #92400e; font-size: 0.85rem; font-weight: 600; display: none; line-height: 1.6; }
+        
+        /* Hover Highlight */
+        .node-highlight rect, .node-highlight polygon, .node-highlight circle, .node-highlight path.label-container {
+            stroke: var(--primary-teal) !important;
+            stroke-width: 4px !important;
+            filter: drop-shadow(0px 0px 6px rgba(6, 182, 212, 0.4));
+        }
+
+        .code-input { width: 100%; height: 240px; padding: 1.2rem; border: 2px solid var(--border-light); border-radius: 12px; font-family: monospace; font-size: 1rem; resize: vertical; margin-bottom: 1rem; outline: none; transition: border-color 0.2s; background: var(--surface-light); color: var(--dark-blue); }
+        .code-input:focus { border-color: var(--primary-teal); }
+    </style>
+{% endblock %}
+
+{% block content %}
+<form id="editorForm" method="POST" action="" class="editor-wrapper">
+    {% csrf_token %}
+    
+    <div class="dashboard-header" style="margin-bottom: 2rem; display: flex; justify-content: space-between; align-items: flex-end;">
+        <div style="flex-grow: 1; max-width: 400px;">
+            <label for="title" style="font-size: 0.85rem; color: var(--text-muted); font-weight: 600; font-family: 'Plus Jakarta Sans', sans-serif;">Chart Title</label>
+            <input type="text" id="title" name="title" class="form-control" value="{{ chart.title|default:'Untitled Algorithm' }}" style="font-size: 1.2rem; font-weight: 800; padding: 0.6rem; width: 100%; border: 2px solid var(--border-light); border-radius: 8px; outline: none;" required>
+        </div>
+        
+        <div style="display: flex; gap: 1rem;">
+            <button type="button" class="btn secondary" onclick="openModal()">Mastery Guide</button>
+            <a href="{% url 'dashboard' %}" class="btn secondary">Cancel</a>
+            <button type="submit" class="btn primary" title="Ctrl + S">Save Chart</button>
+        </div>
+    </div>
+
+    <div class="editor-container">
+        <div class="panel">
+            <div class="panel-header" style="flex-wrap: wrap; gap: 1rem; margin-bottom: 1.5rem;">
+                <h2 style="margin: 0;">1. Paste Algorithm</h2>
+                
+                <div style="display: flex; gap: 1rem; flex-wrap: wrap; width: 100%;">
+                    <div class="toolbar-group">
+                        <label style="font-size:0.8rem;font-weight:600;">Layout:</label>
+                        <select id="layout_select" class="toolbar-select" onchange="triggerRender()">
+                            <option value="TD">Top Down</option>
+                            <option value="LR">Left Right</option>
+                            <option value="BT">Bottom Up</option>
+                        </select>
+                    </div>
+
+                    <div class="toolbar-group">
+                        <label for="chart_style" style="font-size: 0.8rem; font-weight: 600;">Style:</label>
+                        <select id="chart_style" class="toolbar-select" onchange="triggerRender()">
+                            <option value="professional">Professional</option>
+                            <option value="minimal">Minimal</option>
+                            <option value="corporate">Corporate</option>
+                            <option value="pastel">Pastel</option>
+                            <option value="funky">Funky</option>
+                            <option value="cyberpunk">Cyberpunk</option>
+                        </select>
+                    </div>
+
+                    <div class="toolbar-group">
+                        <label style="font-size: 0.8rem; font-weight: 600;">Fill:</label>
+                        <div class="swatches-container" id="swatchContainer">
+                            <div class="color-swatch" style="background: #c8e6c9;" onclick="setNodeColor('#c8e6c9', this)"></div>
+                            <div class="color-swatch" style="background: #bae6fd;" onclick="setNodeColor('#bae6fd', this)"></div>
+                            <div class="color-swatch" style="background: #fef08a;" onclick="setNodeColor('#fef08a', this)"></div>
+                            <div class="color-swatch" style="background: #ffedd5;" onclick="setNodeColor('#ffedd5', this)"></div>
+                            <div class="color-swatch" style="background: #e9d5ff;" onclick="setNodeColor('#e9d5ff', this)"></div>
+                            <div style="width: 1px; height: 20px; background: var(--border-light); margin: 0 5px;"></div>
+                            <div id="customColors" style="display: flex; gap: 0.4rem;"></div>
+                            <input type="color" id="node_color" name="node_color" value="{{ chart.node_color|default:'#c8e6c9' }}" style="border: none; border-radius: 4px; cursor: pointer; height: 26px; width: 30px; padding: 0; background: transparent; margin-left: 5px;" onchange="handleCustomColorAdd(this.value)">
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <textarea id="rawInput" name="algorithm_text" class="code-input" placeholder="Type algorithm here... (Ctrl + Enter to Parse)">{% if chart %}{{ chart.algorithm_text }}{% else %}Step 1: Start
+Step 2: Input N
+Step 3: If N <= 1 then go to step 7
+Step 4: Set i = 2
+Step 5: If i * i > N then go to step 8
+Step 6: Increment i by 1 and go to step 5
+Step 7: Print "Number is not prime"
+Step 8: Print "Number is prime"
+Step 9: Stop{% endif %}</textarea>
+
+            <div id="stepEditor"></div>
+        </div>
+
+        <div class="panel panel-sticky">
+            <div class="panel-header" style="flex-wrap: wrap; gap: 1rem; align-items: center; margin-bottom: 1.5rem;">
+                <h2 style="margin: 0;">2. Visualizer</h2>
+                <div style="display: flex; gap: 0.5rem;">
+                    <button type="button" class="btn secondary" onclick="copyMermaid()" style="padding: 0.5rem 1rem; font-size: 0.85rem;">Copy Mermaid</button>
+                    <button type="button" class="btn secondary" onclick="downloadSVG()" id="svgBtn" style="padding: 0.5rem 1rem; font-size: 0.85rem;">Download SVG</button>
+                    <button type="button" class="btn secondary" onclick="downloadPNG()" id="pngBtn" style="padding: 0.5rem 1rem; font-size: 0.85rem;">Download PNG</button>
+                    <button type="button" class="btn primary" onclick="copyToHighResPNG()" id="exportBtn" style="padding: 0.5rem 1rem; font-size: 0.85rem; box-shadow: none;">Copy to Clipboard</button>
+                </div>
+            </div>
+            
+            <div id="outputWrapper" style="display: flex; align-items: center; justify-content: center; background: var(--white); border: 2px dashed var(--border-light); border-radius: 16px; padding: 2rem; min-height: 400px; overflow: auto;">
+                <div id="mermaidTarget" class="mermaid"></div>
+            </div>
+
+            <div id="warningsBox"></div>
+        </div>
+    </div>
+</form>
+
+<div class="modal-overlay" id="guideModal">
+    <div class="modal-content">
+        <button type="button" class="modal-close" onclick="closeModal()">×</button>
+        <h2 style="font-size: 2rem; margin-bottom: 0.5rem; color: var(--dark-blue);">ChartPalz Mastery</h2>
+        <p style="color: var(--text-muted); margin-bottom: 2rem;">Learn how to format your text to generate the perfect flowchart every time.</p>
+
+        <div class="guide-section">
+            <h3>1. How Shapes Are Auto-Detected</h3>
+            <p>Our intelligent engine looks for specific keywords at the beginning of your sentences:</p>
+            <ul style="font-size: 0.9rem; color: var(--text-muted); margin-left: 1.5rem; line-height: 1.8;">
+                <li><strong>Oval (Start/Stop):</strong> <span class="keyword-badge">start</span>, <span class="keyword-badge">end</span>, <span class="keyword-badge">stop</span>, <span class="keyword-badge">exit</span>, <span class="keyword-badge">begin</span></li>
+                <li><strong>Parallelogram (I/O):</strong> <span class="keyword-badge">input</span>, <span class="keyword-badge">output</span>, <span class="keyword-badge">read</span>, <span class="keyword-badge">print</span>, <span class="keyword-badge">display</span>, <span class="keyword-badge">enter</span>, <span class="keyword-badge">show</span></li>
+                <li><strong>Diamond (Decisions):</strong> <span class="keyword-badge">if</span>, <span class="keyword-badge">whether</span>, <span class="keyword-badge">check</span>, <span class="keyword-badge">compare</span>, <span class="keyword-badge">is</span>, <span class="keyword-badge">does</span>, <span class="keyword-badge">should</span>, <span class="keyword-badge">can</span>, <span class="keyword-badge">while</span>, <span class="keyword-badge">until</span>, <span class="keyword-badge">loop</span>, <span class="keyword-badge">repeat</span>, <span class="keyword-badge">for</span>, <span class="keyword-badge">iterate</span>, or any sentence containing a <span class="keyword-badge">?</span>, <span class="keyword-badge">>=</span>, <span class="keyword-badge"><=</span>, <span class="keyword-badge">==</span>, <span class="keyword-badge">!=</span>, <span class="keyword-badge">></span>, <span class="keyword-badge"><</span></li>
+                <li><strong>Rectangle (Process):</strong> Default shape for all other text.</li>
+            </ul>
+        </div>
+
+        <div class="guide-section">
+            <h3>2. Controlling The Arrows</h3>
+            <p>Use our manual override boxes below the text area. The format is <strong>TargetID:Label</strong>.</p>
+            <ul style="font-size: 0.9rem; color: var(--text-muted); margin-left: 1.5rem; line-height: 1.8;">
+                <li>To send an arrow to Step 4 with the text "Yes", type: <span class="keyword-badge">4:Yes</span></li>
+                <li>To split a diamond into two paths, separate them with a comma: <span class="keyword-badge">4:Yes, 5:No</span></li>
+                <li>To loop back to the beginning without text, just type the number: <span class="keyword-badge">1</span></li>
+            </ul>
+        </div>
+
+        <div class="guide-section">
+            <h3>3. ChatGPT Algorithm Prompt (Optimized for ChartPalz)</h3>
+            <p>You can ask ChatGPT to generate algorithms in a format that works perfectly with ChartPalz. Copy the prompt below and paste it into ChatGPT.</p>
+            <button type="button" class="btn secondary" onclick="copyPrompt()" style="margin-bottom: 0.5rem; padding: 0.4rem 0.8rem; font-size: 0.85rem;">Copy Prompt</button>
+            <div class="prompt-box" id="aiPromptText">Write an algorithm using the following rules:
+
+1. Number every step.
+2. Use simple sentences.
+3. Start with "Start".
+4. End with "Stop".
+5. Use clear conditions like "If", "Else if", "Else".
+6. For jumps use "go to step X".
+7. Each instruction must be on a new line.
+
+Example format:
+
+Step 1: Start
+Step 2: Input N
+Step 3: If N <= 1 then go to step 7
+Step 4: Set i = 2
+Step 5: If i * i > N then go to step 8
+Step 6: Increment i by 1 and go to step 5
+Step 7: Print "Number is not prime"
+Step 8: Print "Number is prime"
+Step 9: Stop
+
+Now generate an algorithm for: [YOUR PROBLEM]</div>
+        </div>
+
+        <button type="button" class="btn primary" style="width: 100%; margin-top: 1rem;" onclick="closeModal()">Got it! Let's make charts.</button>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    // --- STATE VARIABLES ---
+    let parsedNodes = [];
+    let renderTimeout;
+    let currentMermaidSyntax = "";
+    let currentWarnings = []; 
+    let deadNodes = new Set();
+    const userWatermark = "{{ profile.watermark_name|default:user.username|escapejs }}";
+
+    const THEMES = {
+        professional: { stroke: '#0f172a', strokeWidth: '2px', text: '#0f172a' },
+        minimal: { stroke: '#94a3b8', strokeWidth: '1px', text: '#334155' },
+        corporate: { stroke: '#1e3a8a', strokeWidth: '2px', text: '#1e3a8a' },
+        pastel: { stroke: '#fbcfe8', strokeWidth: '3px', text: '#9d174d' },
+        funky: { stroke: '#d946ef', strokeWidth: '3px', text: '#86198f' },
+        cyberpunk: { stroke: '#00ffcc', strokeWidth: '2px', text: '#ff00ff' }
+    };
+
+    mermaid.initialize({ 
+        startOnLoad: false, 
+        theme: 'base',
+        flowchart: { 
+            curve: 'basis',
+            rankSpacing: 80,
+            nodeSpacing: 50
+        },
+        themeVariables: { fontFamily: 'Poppins', lineColor: '#0f172a', primaryTextColor: '#0f172a' }
+    });
+
+    const SHAPES = {
+        oval: { label: 'Oval', start: '([', end: '])' },
+        rectangle: { label: 'Rectangle', start: '[', end: ']' },
+        parallelogram: { label: 'Parallelogram', start: '[/', end: '/]' },
+        diamond: { label: 'Diamond', start: '{', end: '}' }
+    };
+
+    document.addEventListener('keydown', function(e) {
+        if (e.ctrlKey && e.key === 'Enter') { e.preventDefault(); parseGraph(); }
+        if (e.ctrlKey && e.key === 's') { e.preventDefault(); document.getElementById('editorForm').submit(); }
+    });
+
+    document.getElementById("rawInput").addEventListener("input", ()=>{
+        clearTimeout(renderTimeout);
+        renderTimeout = setTimeout(parseGraph, 500);
+    });
+
+    function triggerRender(){
+        clearTimeout(renderTimeout);
+        renderTimeout = setTimeout(renderMermaid, 300);
+    }
+
+    function wrapText(text, maxChars = 30) {
+        const words = text.split(' '); let wrapped = ''; let lineLen = 0;
+        words.forEach(word => {
+            if (lineLen + word.length > maxChars) { wrapped += '<br>'; lineLen = 0; } 
+            else if (lineLen > 0) { wrapped += ' '; lineLen += 1; }
+            wrapped += word; lineLen += word.length;
+        });
+        return wrapped;
+    }
+
+    function handleCustomColorAdd(hex) { /* Color logic */ }
+    function setNodeColor(hex, element) {
+        document.getElementById('node_color').value = hex;
+        document.querySelectorAll('.color-swatch').forEach(el => el.classList.remove('active'));
+        if(element) element.classList.add('active');
+        triggerRender();
+    }
+
+    function openModal() { document.getElementById('guideModal').classList.add('active'); }
+    function closeModal() { document.getElementById('guideModal').classList.remove('active'); }
+    function copyPrompt(){
+        const promptText = document.getElementById('aiPromptText').innerText;
+        navigator.clipboard.writeText(promptText).then(() => {
+            alert("ChatGPT Prompt copied to clipboard!");
+        });
+    }
+
+    function parseGraph() {
+        const text = document.getElementById('rawInput').value;
+        currentWarnings = []; 
+        if (!text.trim()) return;
+
+        const lines = text
+            .split(/\n+/)
+            .map(l => l.trim())
+            .filter(Boolean);
+            
+        parsedNodes = [];
+        let skippedCount = 0;
+        
+        lines.forEach((line, index) => {
+            let cleanLine = line.trim();
+            let nodeId = index + 1 - skippedCount; 
+
+            const idMatch = cleanLine.match(/^(?:step\s*)?(\d+)[\:\-\.\)]?\s*(.*)/i);
+            let stepText = idMatch ? idMatch[2].replace(/\.$/, '') : cleanLine;
+
+            if(/^if\s+(yes|no)\s+/i.test(stepText)){
+                skippedCount++; 
+                return;
+            }
+
+            if(!stepText.trim()){
+                skippedCount++;
+                return;
+            }
+
+            let shape = 'rectangle';
+            const lower = stepText.toLowerCase();
+            
+            if (lower.match(/^(start|end|stop|exit|begin)\b/)) { shape = 'oval'; }
+            else if (lower.match(/^(input|output|read|print|display|enter|show)\b/)) { shape = 'parallelogram'; }
+            else if (
+                !lower.startsWith("if yes") &&
+                !lower.startsWith("if no") &&
+                (lower.match(/\b(if|whether|check|compare|is|does|should|can|while|until|loop|repeat|for|iterate)\b/) || 
+                 stepText.includes('?') ||
+                 stepText.match(/(>=|<=|==|!=|>|<)/))
+            ) { shape = 'diamond'; }
+
+            parsedNodes.push({ id: nodeId, text: stepText.trim(), shape: shape, edges: [] });
+        });
+
+        parsedNodes.forEach((node, i) => {
+            const lowerText = node.text.toLowerCase();
+            const nextNode = parsedNodes[i+1];
+            let hasExplicitRouting = false;
+
+            const routingRegex = /(?:(?:^|\b)(yes|no|true|false|otherwise|else)\b)?\s*(?:then\s*)?(?:go\s*to|goto|jump\s*to|return\s*to|continue\s*at|proceed\s*to|->)\s*(?:step\s*)?(\d+)/gi;
+            
+            let match;
+            while ((match = routingRegex.exec(lowerText)) !== null) {
+                hasExplicitRouting = true;
+                let label = match[1] ? match[1].charAt(0).toUpperCase() + match[1].slice(1) : '';
+                node.edges.push({ target: parseInt(match[2]), label: label });
+            }
+
+            node.text = node.text.replace(/(?:->|then\s+go\s+to|go\s+to|goto|jump\s+to)\s*(?:step\s*)?\d+/gi, '').trim();
+
+            const isTerminal = node.text.match(/\b(end|stop|exit|return)\b/i);
+
+            if (node.shape === 'diamond') {
+                let explicit = node.edges.length > 0;
+                
+                if (explicit) {
+                    const yesEdge = node.edges[0];
+                    let finalLabel = yesEdge.label || "Yes";
+                    
+                    node.edges = [{ target: yesEdge.target, label: finalLabel }];
+                    
+                    if (nextNode) {
+                        let oppositeLabel = finalLabel === "Yes" ? "No" : "Yes";
+                        node.edges.push({ target: nextNode.id, label: oppositeLabel });
+                    }
+                } 
+                else if (nextNode) {
+                    node.edges.push({ target: nextNode.id, label: "Yes" });
+                    
+                    const nextNext = parsedNodes[i + 2];
+                    if (nextNext) {
+                        node.edges.push({ target: nextNext.id, label: "No" });
+                    }
+                }
+            } else if (!hasExplicitRouting && nextNode && !isTerminal) {
+                node.edges.push({ target: nextNode.id, label: "" });
+            }
+        });
+
+        validateGraph();
+        detectDeadNodes();
+        renderWarnings();
+        renderEditor();
+        triggerRender();
+    }
+
+    function validateGraph() {
+        const maxId = parsedNodes.length;
+        parsedNodes.forEach(node => {
+            node.edges = node.edges.filter(edge => {
+                if (edge.target === node.id) { currentWarnings.push(`Step ${node.id} loops back to itself.`); }
+                if (edge.target > maxId || edge.target < 1) {
+                    currentWarnings.push(`Step ${node.id} points to Step ${edge.target} (does not exist).`);
+                    return false;
+                }
+                return true;
+            });
+        });
+    }
+
+    function detectDeadNodes(){
+        const visited = new Set();
+        deadNodes = new Set();
+        function dfs(nodeId){
+            if(visited.has(nodeId)) return;
+            visited.add(nodeId);
+            const node = parsedNodes.find(n=>n.id===nodeId);
+            if(!node) return;
+            node.edges.forEach(e=>dfs(e.target));
+        }
+        dfs(1);
+        parsedNodes.forEach(n=>{
+            if(!visited.has(n.id)){ 
+                currentWarnings.push(`Step ${n.id} is unreachable (Dead Node).`); 
+                deadNodes.add(n.id);
+            }
+        });
+    }
+
+    function renderWarnings() {
+        const warnBox = document.getElementById('warningsBox');
+        if(currentWarnings.length > 0) {
+            const unique = [...new Set(currentWarnings)];
+            // Replaced the warning emoji with a clean text warning
+            warnBox.innerHTML = `[Warning] <strong>Architecture Note:</strong><br>• ` + unique.join('<br>• ');
+            warnBox.style.display = 'block';
+        } else {
+            warnBox.style.display = 'none';
+        }
+    }
+
+    function renderEditor() {
+        const container = document.getElementById('stepEditor');
+        container.innerHTML = `<div style="font-size:0.85rem; font-weight:600; color:var(--text-muted); margin-bottom:5px;">Manual Overrides (TargetID:Label)</div>`;
+
+        parsedNodes.forEach((node, index) => {
+            const row = document.createElement('div');
+            row.className = 'step-row';
+            row.innerHTML = `<div class="step-id">${node.id}</div><div class="step-text" title="${node.text}">${node.text}</div>`;
+
+            row.addEventListener('mouseenter', () => {
+                const nodeElem = document.querySelector(`#mermaidTarget [id^="flowchart-N${node.id}-"]`);
+                if(nodeElem) nodeElem.classList.add('node-highlight');
+            });
+            row.addEventListener('mouseleave', () => {
+                const nodeElem = document.querySelector(`#mermaidTarget [id^="flowchart-N${node.id}-"]`);
+                if(nodeElem) nodeElem.classList.remove('node-highlight');
+            });
+
+            const select = document.createElement('select');
+            Object.keys(SHAPES).forEach(key => {
+                const option = document.createElement('option');
+                option.value = key; option.innerText = SHAPES[key].label;
+                if (node.shape === key) option.selected = true;
+                select.appendChild(option);
+            });
+            select.addEventListener('change', (e) => { parsedNodes[index].shape = e.target.value; triggerRender(); });
+
+            const routeInput = document.createElement('input');
+            routeInput.type = 'text';
+            routeInput.placeholder = "Next (e.g. 4:Yes)";
+            routeInput.value = node.edges.map(e => e.label ? `${e.target}:${e.label}` : e.target).join(', ');
+            
+            routeInput.addEventListener('change', (e) => {
+                const raw = e.target.value;
+                if (!raw.trim()) { parsedNodes[index].edges = []; } 
+                else {
+                    parsedNodes[index].edges = raw.split(',').filter(x => x.trim()).map(p => {
+                        const split = p.split(':');
+                        return { target: parseInt(split[0].trim()), label: split[1] ? split[1].trim() : '' };
+                    });
+                }
+                triggerRender();
+            });
+            row.appendChild(select); row.appendChild(routeInput); container.appendChild(row);
+        });
+    }
+
+    async function renderMermaid() {
+        const target = document.getElementById('mermaidTarget');
+        const nodeColor = document.getElementById('node_color').value; 
+        const styleChoice = document.getElementById('chart_style').value;
+        const layout = document.getElementById('layout_select').value;
+        const currentTheme = THEMES[styleChoice];
+        
+        if (parsedNodes.length === 0) return;
+
+        let syntax = `%%{init: {'flowchart': {'rankSpacing': 80, 'nodeSpacing': 60}}}%%\n`;
+        syntax += `flowchart ${layout}\n`; 
+        
+        let seenEdges = new Set();
+        let actualLinkIndex = 0; 
+        let linkStyles = ""; 
+        
+        parsedNodes.forEach((node) => {
+            const shapeProps = SHAPES[node.shape];
+            
+            let safeText = node.text
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/\|/g, '&#124;')
+                .replace(/"/g, '&quot;');
+                
+            safeText = wrapText(safeText);
+            
+            syntax += `    N${node.id}${shapeProps.start}"${safeText}"${shapeProps.end}\n`;
+            let fillConfig = styleChoice === 'minimal' ? '#ffffff' : nodeColor; 
+            
+            if (deadNodes.has(node.id)) {
+                syntax += `    style N${node.id} fill:${fillConfig},stroke:#dc2626,stroke-width:3px,color:${currentTheme.text}\n`;
+            } else {
+                syntax += `    style N${node.id} fill:${fillConfig},stroke:${currentTheme.stroke},stroke-width:${currentTheme.strokeWidth},color:${currentTheme.text}\n`;
+            }
+        });
+
+        parsedNodes.forEach((node) => {
+            const sourceId = `N${node.id}`;
+            node.edges.forEach(edge => {
+                if(!edge.target || isNaN(edge.target)) return;
+                const targetId = `N${edge.target}`;
+                const edgeLabel = edge.label ? `|${edge.label}|` : '';
+                
+                const edgeKey = `${sourceId}-${targetId}-${edge.label}`;
+                if (seenEdges.has(edgeKey)) return;
+                seenEdges.add(edgeKey);
+
+                syntax += `    ${sourceId} -->${edgeLabel} ${targetId}\n`;
+
+                const safeLabel = String(edge.label || "").toLowerCase();
+                
+                if (edge.target < node.id) {
+                    linkStyles += `    linkStyle ${actualLinkIndex} stroke:#3b82f6,stroke-width:3px,color:#3b82f6\n`;
+                } else if(safeLabel === "yes" || safeLabel === "true"){
+                    linkStyles += `    linkStyle ${actualLinkIndex} stroke:#16a34a,stroke-width:2px,color:#16a34a\n`;
+                } else if(safeLabel === "no" || safeLabel === "otherwise" || safeLabel === "false"){
+                    linkStyles += `    linkStyle ${actualLinkIndex} stroke:#dc2626,stroke-width:2px,color:#dc2626\n`;
+                }
+                actualLinkIndex++;
+            });
+        });
+
+        syntax += linkStyles;
+        currentMermaidSyntax = syntax;
+
+        try {
+            const { svg } = await mermaid.render(`flow-${Date.now()}`, syntax);
+            target.innerHTML = svg;
+        } catch (err) { 
+            // Replaced warning emoji here as well
+            target.innerHTML = `<div style="color:#b45309; font-weight:600; padding:2rem; background: #fffbeb; border-radius: 8px;">[Warning] Flowchart render error in logic. Please check your text syntax.</div>`;
+            console.error(err);
+        }
+    }
+
+    function copyMermaid() { navigator.clipboard.writeText(currentMermaidSyntax).then(() => { alert("Mermaid Syntax Copied!"); }); }
+
+    function generateCanvas(callback) {
+        const svgElement = document.querySelector('#mermaidTarget svg');
+        if (!svgElement) return alert("Generate flowchart first.");
+
+        try {
+            const clonedSvg = svgElement.cloneNode(true);
+            const bbox = svgElement.getBoundingClientRect();
+            clonedSvg.setAttribute('width', bbox.width); clonedSvg.setAttribute('height', bbox.height);
+            if (!clonedSvg.getAttribute('xmlns')) clonedSvg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+
+            const svgData = new XMLSerializer().serializeToString(clonedSvg);
+            const base64SVG = window.btoa(unescape(encodeURIComponent(svgData)));
+            
+            const img = new Image(); img.crossOrigin = "anonymous"; 
+            img.onload = () => {
+                const canvas = document.createElement('canvas'); const ctx = canvas.getContext('2d');
+                const scale = 3; const padding = 80; 
+                canvas.width = (img.width * scale) + padding; canvas.height = (img.height * scale) + padding;
+                ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+                ctx.scale(scale, scale); ctx.drawImage(img, (padding/2)/scale, (padding/2)/scale);
+                ctx.setTransform(1, 0, 0, 1, 0, 0);
+
+                ctx.font = "bold 24px Plus Jakarta Sans, sans-serif";
+                ctx.fillStyle = "rgba(100, 116, 139, 0.5)"; ctx.textAlign = "right";
+                if(document.getElementById('chart_style').value === 'cyberpunk') { ctx.fillStyle = "rgba(255, 0, 255, 0.7)"; }
+                ctx.fillText(`ChartPalz x ${userWatermark}`, canvas.width - 30, canvas.height - 30);
+
+                canvas.toBlob(callback, 'image/png', 1.0); 
+            };
+            img.src = `data:image/svg+xml;base64,${base64SVG}`; 
+        } catch (err) { alert("Export error."); }
+    }
+
+    function downloadSVG() {
+        const svgElement = document.querySelector('#mermaidTarget svg');
+        if (!svgElement) return alert("Generate flowchart first.");
+        const svgData = new XMLSerializer().serializeToString(svgElement);
+        const blob = new Blob([svgData], {type: "image/svg+xml;charset=utf-8"});
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a"); link.href = url;
+        const safeTitle = document.getElementById('title').value.replace(/[^a-z0-9]/gi, '_').toLowerCase();
+        link.download = `ChartPalz_${safeTitle || 'flowchart'}.svg`;
+        document.body.appendChild(link); link.click(); document.body.removeChild(link);
+    }
+
+    function downloadPNG() {
+        generateCanvas((blob) => {
+            if (!blob) return;
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a'); link.href = url;
+            const safeTitle = document.getElementById('title').value.replace(/[^a-z0-9]/gi, '_').toLowerCase();
+            link.download = `ChartPalz_${safeTitle || 'flowchart'}.png`;
+            document.body.appendChild(link); link.click(); document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+        });
+    }
+
+    function copyToHighResPNG() {
+        generateCanvas(async (blob) => {
+            if (!blob) return;
+            try {
+                await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+                const btn = document.getElementById('exportBtn'); const original = btn.innerHTML;
+                btn.innerHTML = "Copied!"; btn.style.background = "var(--primary-teal-dark)"; 
+                setTimeout(() => { btn.innerHTML = original; btn.style.background = ""; }, 2000);
+            } catch (err) { alert('Failed to copy. Check permissions.'); }
+        });
+    }
+
+    window.onload = () => { parseGraph(); };
+</script>
+{% endblock %}

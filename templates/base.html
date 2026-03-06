@@ -1,0 +1,126 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}ChartPalz - Intelligent Flowchart Maker{% endblock %}</title>
+     <link rel="icon" href="{% static 'favicon.ico' %}" type="image/x-icon">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'css/style.css' %}">
+
+    <style>
+        /* PERFECTLY CENTERED NAVBAR OVERRIDES */
+        .header {
+            display: grid !important;
+            grid-template-columns: 1fr auto 1fr !important;
+            align-items: center;
+        }
+        .header-left { display: flex; justify-content: flex-start; align-items: center; }
+        .header-center { display: flex; justify-content: center; gap: 2.5rem; align-items: center; }
+        .header-right { display: flex; justify-content: flex-end; gap: 1.25rem; align-items: center; }
+        
+        .header-center .nav-item {
+            font-weight: 600;
+            color: var(--medium-blue);
+            font-size: 0.95rem;
+        }
+        .header-center .nav-item:hover {
+            color: var(--primary-teal);
+        }
+
+        @media (max-width: 900px) {
+            .header { display: flex !important; justify-content: space-between !important; }
+            .header-center { display: none; } 
+            .header-right .nav-item { display: none; } 
+        }
+    </style>
+
+    {% block extra_head %}{% endblock %}
+</head>
+<body>
+   
+
+    <header class="header">
+        <div class="header-left">
+            <a href="{% url 'landing_page' %}" class="logo">
+                ChartPalz
+            </a>
+        </div>
+
+        <div class="header-center">
+            {% if not user.is_authenticated %}
+                <a href="/#how-it-works" class="nav-item">How It Works</a>
+                <a href="/#why-chartpalz" class="nav-item">Why ChartPalz</a>
+                <a href="/#features" class="nav-item">Features</a>
+            {% endif %}
+        </div>
+        
+        <div class="header-right">
+            {% if user.is_authenticated %}
+                <a href="{% url 'dashboard' %}" class="nav-item" style="color: var(--dark-blue); font-weight: 600;">Dashboard</a>
+                
+                <a href="{% url 'new_editor' %}" class="btn primary" style="padding: 0.5rem 1.25rem; font-size: 0.85rem;">+ New Chart</a>
+                <a href="{% url 'logout' %}" class="nav-item">Logout</a>
+            {% else %}
+                <a href="{% url 'login' %}" class="btn secondary" style="padding: 0.5rem 1.25rem; font-size: 0.85rem;">Log In</a>
+                <a href="{% url 'signup' %}" class="btn primary" style="padding: 0.5rem 1.25rem; font-size: 0.85rem;">Sign Up</a>
+            {% endif %}
+        </div>
+    </header>
+
+    {% if messages %}
+        <div style="padding: 6rem 5% 0; max-width: 1400px; margin: 0 auto;">
+            {% for message in messages %}
+                <div style="padding: 1rem; border-radius: 8px; margin-bottom: 1rem; background: #ecfeff; color: #0891b2; border: 1px solid #a5f3fc; font-weight: 600;">
+                    {{ message }}
+                </div>
+            {% endfor %}
+        </div>
+    {% endif %}
+
+    <main class="main-content">
+        {% block content %}{% endblock %}
+    </main>
+
+    <footer class="main-footer">
+        <div class="footer-container">
+            <div class="footer-main-grid">
+                <div class="footer-brand-col">
+                    <div class="footer-logo">
+                        Chart<span>Palz</span>
+                    </div>
+                    <h3 class="footer-motto">"Turn Ideas Into Logic."</h3>
+                    <p class="footer-tagline">
+                        The intelligent flowchart maker that converts your natural language algorithms into high-resolution, professional diagrams instantly.
+                    </p>
+                   
+                </div>
+
+                <div class="footer-col">
+                    <h4>Product</h4>
+                    <ul>
+                        <li><a href="{% url 'new_editor' %}">Flowchart Editor</a></li>
+                        <li><a href="/#features">Features</a></li>
+                        <li><a href="/#how-it-works">How it Works</a></li>
+                    </ul>
+                </div>
+
+                <div class="footer-col">
+                    <h4>About me</h4>
+                    <ul>
+                        <li><a href="https://www.linkedin.com/in/aakash-darda-20059334a/" target="_blank">LinkedIn</a></li>
+                        <li><a href="https://github.com/aakashdarda2907" target="_blank">GitHub</a></li>
+                        <li><a href="mailto:aakashdarda2907@gmail.com">Contact</a></li>
+                    </ul>
+                </div>
+            </div>
+            <div class="footer-bottom">
+               Designed and developed by <strong>Aakash Darda</strong>.
+            </div>
+        </div>
+    </footer>
+
+    {% block scripts %}{% endblock %}
+</body>
+</html>

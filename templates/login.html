@@ -1,0 +1,117 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Log In - ChartPalz{% endblock %}
+
+{% block extra_head %}
+<style>
+    .auth-page-wrapper {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        min-height: 75vh;
+        position: relative;
+    }
+    
+    .blob { position: absolute; border-radius: 50%; filter: blur(100px); opacity: 0.3; z-index: -1; pointer-events: none; }
+    .blob-1 { top: -10%; left: 15%; width: 350px; height: 350px; background: var(--primary-teal-light); }
+    .blob-2 { bottom: -10%; right: 15%; width: 400px; height: 400px; background: #dbeafe; }
+
+    .auth-card {
+        background: var(--white);
+        width: 100%;
+        max-width: 420px;
+        padding: 3rem 2.5rem;
+        border-radius: var(--radius-lg);
+        border: 1px solid var(--border-light);
+        box-shadow: var(--shadow-glow);
+        text-align: center;
+        position: relative;
+        z-index: 1;
+        transition: var(--transition);
+    }
+    
+    .auth-card:hover {
+        transform: translateY(-5px);
+        border-color: var(--primary-teal-light);
+    }
+
+    .auth-header { margin-bottom: 2rem; }
+    .auth-header h2 {
+        font-size: 2.2rem;
+        margin-bottom: 0.5rem;
+        background: var(--hero-gradient);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        font-family: 'Plus Jakarta Sans', sans-serif;
+    }
+    .auth-header p { color: var(--text-muted); font-size: 0.95rem; }
+
+    .form-group { text-align: left; margin-bottom: 1.25rem; }
+    .form-group label {
+        display: block;
+        font-size: 0.85rem;
+        font-weight: 700;
+        color: var(--dark-blue);
+        margin-bottom: 0.5rem;
+        font-family: 'Plus Jakarta Sans', sans-serif;
+    }
+
+    .form-control {
+        width: 100%;
+        padding: 0.85rem 1rem;
+        border: 2px solid var(--border-light);
+        border-radius: 10px;
+        font-family: 'Inter', sans-serif;
+        font-size: 0.95rem;
+        transition: var(--transition);
+        outline: none;
+        background: var(--surface-light);
+        color: var(--dark-blue);
+    }
+
+    .form-control:focus {
+        border-color: var(--primary-teal);
+        background: var(--white);
+        box-shadow: 0 0 0 4px rgba(6, 182, 212, 0.15);
+    }
+
+    .auth-footer { margin-top: 1.5rem; font-size: 0.9rem; color: var(--text-muted); }
+    .auth-footer a { font-weight: 600; color: var(--primary-teal-dark); transition: var(--transition); }
+    .auth-footer a:hover { color: var(--primary-teal); text-decoration: underline; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="auth-page-wrapper">
+    <div class="blob blob-1"></div>
+    <div class="blob blob-2"></div>
+
+    <div class="auth-card">
+        <div class="auth-header">
+            <h2>Welcome Back</h2>
+            <p>Log in to access your saved flowcharts.</p>
+        </div>
+        
+        <form method="POST" action="{% url 'login' %}">
+            {% csrf_token %}
+            
+            <div class="form-group">
+                <label for="username">Username</label>
+                <input type="text" id="username" name="username" class="form-control" required placeholder="Enter your username">
+            </div>
+            
+            <div class="form-group">
+                <label for="password">Password</label>
+                <input type="password" id="password" name="password" class="form-control" required placeholder="Enter your password">
+            </div>
+            
+            <button type="submit" class="btn primary" style="width: 100%; margin-top: 1rem; padding: 0.9rem; font-size: 1rem;">Log In to Workspace</button>
+        </form>
+        
+        <div class="auth-footer">
+            Don't have an account? <a href="{% url 'signup' %}">Sign up for free</a>
+        </div>
+    </div>
+</div>
+{% endblock %}
